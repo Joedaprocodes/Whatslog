@@ -4,7 +4,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import pool from '../db/pool.js'
 import config from '../config.js'
-import { getBotStatus, restartBot, getPairingCode } from '../bot/index.js'
+import { getBotStatus, restartBot, clearPairingCode, getPairingState, requestFreshPairingCode } from '../bot/index.js'
 
 const router = Router()
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -22,7 +22,7 @@ router.get('/', async (req, res, next) => {
       maxScanBatchSize: config.maxScanBatchSize,
       timezone: config.timezone,
       botStatus: getBotStatus(),
-      pairingCode: getPairingCode(),
+      pairing: getPairingState(),
       ownerJid,
     })
   } catch (err) {
@@ -32,8 +32,9 @@ router.get('/', async (req, res, next) => {
 
 router.post('/relink', async (req, res, next) => {
   try {
+    clearPairingCode()
 
-    // Clear auth state so a new QR is generated on restart
+    // Clear auth state so a fresh pairing code is issued on restart
     const authStatePath = path.resolve(__dirname, '../../auth_state')
     try {
       await fs.rm(authStatePath, { recursive: true, force: true })
@@ -44,11 +45,19 @@ router.post('/relink', async (req, res, next) => {
     // Clear owner record
     await pool.query('DELETE FROM owner')
 
-    // Restart bot (triggers new QR to terminal)
     await restartBot()
 
-    res.json({ ok: true, message: 'Auth state cleared. Scan the new QR in the terminal.' })
+    res.json({ ok: true, pairing: getPairingState(), message: 'Session cleared — a fresh pairing code will appear in Bot Status.' })
   } catch (err) {
+    next(err)
+  }
+})
+
+router.post('/pairing-code', async (req, res, next) => {
+  try {
+    res.json(await requestFreshPairingCode())
+  } catch (err) {
+    if (err.status === 409) return res.status(409).json({ error: err.message })
     next(err)
   }
 })

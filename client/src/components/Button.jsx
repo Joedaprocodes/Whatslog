@@ -1,52 +1,43 @@
-import React from 'react'
+﻿import React from 'react'
 
 const variants = {
-  primary:   'bg-[var(--color-accent)] text-[var(--color-black)]',
+  primary:   'bg-[var(--color-accent)] text-black',
   secondary: 'bg-[var(--color-surface)] text-[var(--color-text)]',
-  danger:    'bg-[var(--color-coral)] text-[var(--color-black)]',
-  ghost:     'bg-transparent text-[var(--color-text)]',
+  danger:    'bg-[var(--color-coral)] text-black',
+  ghost:     'bg-transparent text-[var(--color-text)] !shadow-none hover:bg-[var(--color-raised)]',
+  dark:      'bg-[var(--color-text)] text-[var(--color-bg)]',
 }
-
 const sizes = {
-  sm: 'px-3 py-1.5 text-sm',
-  md: 'px-5 py-2.5 text-sm',
-  lg: 'px-6 py-3 text-base',
+  xs: 'px-2.5 py-1.5 text-[10px] gap-1.5',
+  sm: 'px-3 py-2 text-xs gap-1.5',
+  md: 'px-4 py-2.5 text-sm gap-2',
+  lg: 'px-6 py-3.5 text-base gap-2.5',
 }
 
-export default function Button({
-  children,
-  variant = 'primary',
-  size = 'md',
-  className = '',
-  disabled = false,
-  ...props
-}) {
+export default function Button({ children, variant = 'primary', size = 'md', icon, iconRight, className = '', disabled, ...props }) {
+  const isGhost = variant === 'ghost'
   return (
     <button
       disabled={disabled}
       className={[
-        // Base neubrutalism styles
-        'inline-flex items-center justify-center gap-2',
-        'font-[family-name:var(--font-heading)] font-bold uppercase tracking-wide',
-        'border-[length:var(--border-width-default)] border-[color:var(--border-color)]',
-        'rounded-[var(--radius)]',
-        'shadow-[var(--shadow-md)]',
-        'transition-all duration-75',
-        // Hover: lift
-        'hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lg)]',
-        // Active: press down
-        'active:translate-x-[3px] active:translate-y-[3px] active:shadow-none',
-        // Focus
+        'inline-flex items-center justify-center',
+        'font-[family-name:var(--font-heading)] font-bold uppercase tracking-wide rounded-none',
+        'nb-border',
+        isGhost ? '' : 'nb-shadow-md',
+        'transition-all duration-75 cursor-pointer select-none',
+        isGhost ? 'hover:bg-[var(--color-raised)]' : 'hover:-translate-x-0.5 hover:-translate-y-0.5 hover:nb-shadow-lg',
+        isGhost ? '' : 'active:translate-x-[3px] active:translate-y-[3px] active:nb-shadow-none',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-sky)]',
-        // Disabled
-        disabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
-        variants[variant],
-        sizes[size],
+        disabled ? 'opacity-40 cursor-not-allowed pointer-events-none' : '',
+        variants[variant] ?? variants.primary,
+        sizes[size] ?? sizes.md,
         className,
-      ].join(' ')}
+      ].filter(Boolean).join(' ')}
       {...props}
     >
+      {icon && <span className="shrink-0 flex items-center">{icon}</span>}
       {children}
+      {iconRight && <span className="shrink-0 flex items-center">{iconRight}</span>}
     </button>
   )
 }

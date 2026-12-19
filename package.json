@@ -19,6 +19,6 @@
   "allowScripts": {
     "esbuild@0.21.5": true,
     "protobufjs@7.6.6": true,
-    "@whiskeysockets/baileys@6.7.24": true
+    "@whiskeysockets/baileys@7.2.4": true
   }
 }

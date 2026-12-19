@@ -15,5 +15,7 @@
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: WHATSAPP_PHONE_NUMBER
+        sync: false
       - key: PORT
         value: 10000

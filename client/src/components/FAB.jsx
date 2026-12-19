@@ -1,26 +1,23 @@
 import React from 'react'
+import { Plus } from 'lucide-react'
 
-export default function FAB({ onClick, label = '+', className = '' }) {
+export default function FAB({ onClick, label = 'New', className = '' }) {
   return (
     <button
       onClick={onClick}
       aria-label={label}
       className={[
-        'fixed bottom-24 right-4 z-30',
-        'w-14 h-14',
-        'bg-[var(--color-accent)]',
-        'border-[length:var(--border-width-thick)] border-[color:var(--border-color)]',
-        'shadow-[var(--shadow-lg)]',
-        'rounded-[var(--radius)]',
-        'font-[family-name:var(--font-heading)] font-bold text-2xl text-[var(--color-black)]',
-        'flex items-center justify-center',
+        'app-fab fixed right-4 sm:right-8 z-30',
+        'w-14 h-14 flex items-center justify-center',
+        'bg-[var(--color-accent)] text-black',
+        'nb-border nb-shadow-lg rounded-none',
         'transition-all duration-75',
-        'hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[var(--shadow-xl)]',
-        'active:translate-x-[3px] active:translate-y-[3px] active:shadow-none',
+        'hover:-translate-x-0.5 hover:-translate-y-0.5 hover:nb-shadow-xl',
+        'active:translate-x-[3px] active:translate-y-[3px] active:nb-shadow-none',
         className,
-      ].join(' ')}
+      ].filter(Boolean).join(' ')}
     >
-      {label}
+      <Plus size={24} strokeWidth={2.5} />
     </button>
   )
 }

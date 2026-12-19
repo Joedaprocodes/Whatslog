@@ -3,6 +3,7 @@ import makeWASocket, {
   DisconnectReason,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
+  Browsers,
 } from '@whiskeysockets/baileys'
 import { Boom } from '@hapi/boom'
 import P from 'pino'
@@ -11,22 +12,167 @@ import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
 const AUTH_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../auth_state')
+const BACKOFF_FILE = resolve(dirname(fileURLToPath(import.meta.url)), '../pairing-backoff.json')
 import pool from '../db/pool.js'
 import config from '../config.js'
 import { extract, extractNLCommand } from '../extractor/index.js'
 import { upsertEventWithConflictCheck } from '../db/conflictCheck.js'
 import { writeAudit } from '../db/audit.js'
 
+const PAIRING_CODE_TTL_MS = 150_000
+const PAIRING_RATE_LIMIT_BACKOFF_MS = 15 * 60_000
+const PAIRING_FAILURE_BACKOFF_MS = 30_000
+
 let sock = null
 let reconnectTimer = null
 let ownerJid = null
 let botStatus = 'disconnected'
-let lastPairingCode = null
-let lastPairingCodeAt = 0
+let authState = null
+let socketReady = false
+let socketGeneration = 0
+let pairingRequestInFlight = false
+let pairingRetryAfter = 0
+let pairing = { code: null, issuedAt: 0, status: 'none', error: null }
 
 export function getBotStatus() { return botStatus }
-export function getPairingCode() { return lastPairingCode }
 export function getOwnerJid() { return ownerJid }
+
+function normalizePhoneNumber(raw) {
+  const digits = (raw || '').replace(/\D/g, '')
+  if (!digits) return null
+  const normalized = digits.startsWith('0') ? `234${digits.slice(1)}` : digits
+  return normalized.length >= 8 && normalized.length <= 15 ? normalized : null
+}
+
+function getConfiguredPhoneNumber() {
+  return normalizePhoneNumber(process.env.WHATSAPP_PHONE_NUMBER)
+}
+
+function maskPhoneNumber(phoneNumber) {
+  if (!phoneNumber) return null
+  return `+${phoneNumber.slice(0, 3)} •••• ${phoneNumber.slice(-4)}`
+}
+
+export function clearPairingCode() {
+  pairing = { code: null, issuedAt: 0, status: 'none', error: null }
+}
+
+export function getPairingState() {
+  const linked = botStatus === 'connected' || !!authState?.creds.registered
+  const expiresAt = pairing.issuedAt ? pairing.issuedAt + PAIRING_CODE_TTL_MS : null
+  const expired = !!pairing.code && (!expiresAt || Date.now() >= expiresAt)
+
+  let status = 'none'
+  if (linked) status = 'linked'
+  else if (expired) status = 'expired'
+  else if (pairing.status === 'failed') status = 'failed'
+  else if (pairing.code) status = 'active'
+
+  return {
+    status,
+    code: status === 'active' ? pairing.code : null,
+    issuedAt: pairing.issuedAt || null,
+    expiresAt: status === 'active' ? expiresAt : null,
+    validForMs: PAIRING_CODE_TTL_MS,
+    phoneNumber: maskPhoneNumber(getConfiguredPhoneNumber()),
+    error: pairing.error,
+    retryAfter: pairingRetryAfter > Date.now() ? pairingRetryAfter : null,
+  }
+}
+
+function pairingError(message) {
+  const error = new Error(message)
+  error.status = 409
+  return error
+}
+
+function isRateLimitError(err) {
+  const message = (err?.message || '').toLowerCase()
+  return message.includes('rate-overlimit') || message.includes('429') || message.includes('too many')
+}
+
+async function persistPairingRetryAfter(timestamp, error = null) {
+  pairingRetryAfter = timestamp
+  try {
+    if (timestamp > Date.now()) {
+      await fs.writeFile(BACKOFF_FILE, JSON.stringify({ retryAfter: timestamp, error }))
+    } else {
+      await fs.rm(BACKOFF_FILE, { force: true })
+    }
+  } catch (err) {
+    console.error('Could not persist pairing backoff:', err.message)
+  }
+}
+
+function logPairingCode(code, isReissue) {
+  console.log('')
+  if (isReissue) console.log('*** Previous code replaced — use this one instead ***')
+  console.log('=================================')
+  console.log(' WhatsApp Pairing Code: ' + code)
+  console.log(` (valid ${PAIRING_CODE_TTL_MS / 1000} seconds — enter it on the phone now)`)
+  console.log('=================================')
+  console.log('On your phone: WhatsApp > Settings > Linked Devices > Link a Device,')
+  console.log('then tap "Link with phone number instead" and enter the code above.')
+  console.log('')
+}
+
+export async function requestFreshPairingCode() {
+  if (botStatus === 'connected' || authState?.creds.registered) {
+    throw pairingError('WhatsApp is already linked — no new code needed')
+  }
+  if (!sock || !socketReady) {
+    throw pairingError('Bot is still connecting — try again in a few seconds')
+  }
+  if (pairingRequestInFlight) {
+    throw pairingError('A pairing code request is already in progress')
+  }
+  if (Date.now() < pairingRetryAfter) {
+    const minutes = Math.ceil((pairingRetryAfter - Date.now()) / 60_000)
+    throw pairingError(`WhatsApp is rate-limiting pairing requests — try again in ${minutes} minute${minutes === 1 ? '' : 's'}`)
+  }
+  const phoneNumber = getConfiguredPhoneNumber()
+  if (!phoneNumber) {
+    throw pairingError('Set WHATSAPP_PHONE_NUMBER to a full international number first')
+  }
+  if (pairing.issuedAt && Date.now() - pairing.issuedAt < 10_000) {
+    throw pairingError('A code was just issued — wait a few seconds before requesting another')
+  }
+  return issuePairingCode(phoneNumber, socketGeneration)
+}
+
+async function issuePairingCodeIfNeeded(generation) {
+  if (authState?.creds.registered || pairingRequestInFlight) return
+  if (Date.now() < pairingRetryAfter) return
+  // One code per socket: rotating it while the user types makes WhatsApp reject it.
+  const canRetry = pairing.status === 'none' || (pairing.status === 'failed' && Date.now() >= pairingRetryAfter)
+  if (!canRetry) return
+  const phoneNumber = getConfiguredPhoneNumber()
+  if (phoneNumber) await issuePairingCode(phoneNumber, generation)
+}
+
+async function issuePairingCode(phoneNumber, generation) {
+  pairingRequestInFlight = true
+  const isReissue = !!pairing.code
+  try {
+    const code = await sock.requestPairingCode(phoneNumber)
+    if (generation !== socketGeneration) return getPairingState()
+    pairing = { code, issuedAt: Date.now(), status: 'active', error: null }
+    await persistPairingRetryAfter(0)
+    logPairingCode(code, isReissue)
+    return getPairingState()
+  } catch (err) {
+    if (generation === socketGeneration) {
+      pairing = { code: null, issuedAt: 0, status: 'failed', error: err.message }
+      await persistPairingRetryAfter(
+        Date.now() + (isRateLimitError(err) ? PAIRING_RATE_LIMIT_BACKOFF_MS : PAIRING_FAILURE_BACKOFF_MS),
+        err.message
+      )
+    }
+    throw err
+  } finally {
+    pairingRequestInFlight = false
+  }
+}
 
 export async function sendMessage(jid, text) {
   if (!sock) throw new Error('Bot not connected')
@@ -34,64 +180,71 @@ export async function sendMessage(jid, text) {
 }
 
 export async function startBot() {
+  let persistedError = null
+  try {
+    const data = JSON.parse(await fs.readFile(BACKOFF_FILE, 'utf8'))
+    if (Number.isFinite(data.retryAfter)) pairingRetryAfter = data.retryAfter
+    persistedError = data.error || null
+  } catch {}
   await connect()
+  if (pairingRetryAfter > Date.now() && persistedError) {
+    pairing = { code: null, issuedAt: 0, status: 'failed', error: persistedError }
+  }
 }
 
 export async function restartBot() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
+  socketGeneration++
   if (sock) {
-    sock.end()
+    try { sock.end() } catch {}
     sock = null
   }
+  socketReady = false
+  clearPairingCode()
   await connect()
 }
 
 async function connect() {
+  const generation = ++socketGeneration
+  socketReady = false
+  clearPairingCode()
+
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR)
+  authState = state
   const { version } = await fetchLatestBaileysVersion()
 
-  const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/[^0-9]/g, '')
-  const usePairingCode = phoneNumber.length >= 8
+  const phoneNumber = getConfiguredPhoneNumber()
+  const usePairingCode = !!phoneNumber
   if (process.env.WHATSAPP_PHONE_NUMBER && !usePairingCode) {
-    console.error('WHATSAPP_PHONE_NUMBER looks invalid (need full international number, digits only, e.g. 2348012345678).')
+    console.error('WHATSAPP_PHONE_NUMBER looks invalid (need full international number, e.g. 2348012345678).')
   }
 
-  sock = makeWASocket({
+  const currentSock = makeWASocket({
     version,
-    logger: P({ level: 'silent' }),
+    logger: P({ level: process.env.BAILEYS_LOG_LEVEL || 'silent' }),
     auth: state,
-    browser: ['Whatslog', 'Chrome', '1.0.0'],
+    browser: Browsers.ubuntu('Chrome'),
     connectTimeoutMs: 20_000,
   })
+  sock = currentSock
 
-  const codeStillFresh = () => Date.now() - lastPairingCodeAt < 150_000
+  currentSock.ev.on('creds.update', saveCreds)
 
-  sock.ev.on('creds.update', saveCreds)
+  currentSock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+    if (generation !== socketGeneration) return
 
-  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     // QR is only emitted once the WebSocket handshake is done, so it is the
     // reliable moment to ask WhatsApp for a pairing code.
     if (qr) {
+      socketReady = true
       if (usePairingCode) {
-        if (!state.creds.registered && !codeStillFresh()) {
-          try {
-            const code = await sock.requestPairingCode(phoneNumber)
-            const isReissue = lastPairingCode !== null
-            lastPairingCode = code
-            lastPairingCodeAt = Date.now()
-            console.log('')
-            if (isReissue) {
-              console.log('*** OLD CODE EXPIRED — USE THIS NEW ONE INSTEAD ***')
-            }
-            console.log('=================================')
-            console.log(' WhatsApp Pairing Code: ' + code)
-            console.log(' (valid ~2 minutes — enter it on the phone now)')
-            console.log('=================================')
-            console.log('On your phone: WhatsApp > Settings > Linked Devices > Link a Device,')
-            console.log('then tap "Link with phone number instead" and enter the code above.')
-            console.log('')
-          } catch (err) {
-            console.error('Pairing code request failed:', err.message)
-          }
+        try {
+          await issuePairingCodeIfNeeded(generation)
+        } catch (err) {
+          console.error('Pairing code request failed:', err.message)
         }
       } else {
         console.log('QR login available. Set WHATSAPP_PHONE_NUMBER in .env for pairing-code login.')
@@ -99,14 +252,18 @@ async function connect() {
     }
 
     if (connection === 'open') {
+      socketReady = true
       botStatus = 'connected'
+      clearPairingCode()
       console.log('WhatsApp connected.')
       await bindOwner()
       await discoverGroups()
     }
 
     if (connection === 'close') {
+      socketReady = false
       botStatus = 'disconnected'
+      clearPairingCode()
       const statusCode = (lastDisconnect?.error instanceof Boom)
         ? lastDisconnect.error.output.statusCode
         : 0
@@ -118,6 +275,7 @@ async function connect() {
         } catch (e) {
           console.error('Could not clear auth_state:', e.message)
         }
+        authState = null
         if (reconnectTimer) clearTimeout(reconnectTimer)
         reconnectTimer = setTimeout(connect, 3_000)
         return
@@ -130,7 +288,8 @@ async function connect() {
     }
   })
 
-  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+  currentSock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (generation !== socketGeneration) return
     if (type !== 'notify') return
     for (const msg of messages) {
       if (!msg.message) continue

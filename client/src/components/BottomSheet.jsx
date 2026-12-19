@@ -1,39 +1,35 @@
 import React, { useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
 
 export default function BottomSheet({ open, onClose, title, children }) {
   useEffect(() => {
     if (!open) return
-    const handler = (e) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
+    const h = (e) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
   }, [open, onClose])
 
   if (!open) return null
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div
-        className={[
-          'relative z-10 w-full',
-          'bg-[var(--color-surface)]',
-          'border-t-[length:var(--border-width-thick)] border-x-[length:var(--border-width-thick)] border-[color:var(--border-color)]',
-          'shadow-[var(--shadow-xl)]',
-          'rounded-[var(--radius)]',
-          'max-h-[80dvh] overflow-y-auto',
-          'pb-safe',
-        ].join(' ')}
-      >
-        <div className="flex items-center justify-between p-4 border-b-[3px] border-[var(--border-color)]">
-          <h3 className="font-[family-name:var(--font-heading)] font-bold text-base uppercase">
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="relative z-10 w-full bg-[var(--color-surface)] nb-border-t nb-border-x nb-shadow-xl max-h-[85dvh] flex flex-col rounded-none">
+        <div className="shrink-0 h-1.5 bg-[var(--color-accent)] nb-border-b" />
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 nb-border-b bg-[var(--color-raised)]">
+          <h3 className="font-[family-name:var(--font-display)] font-black text-base uppercase tracking-tight text-[var(--color-text)]">
             {title}
           </h3>
-          <button onClick={onClose} className="text-2xl leading-none font-bold hover:opacity-70" aria-label="Close">
-            ×
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-none nb-border nb-shadow-sm bg-[var(--color-surface)] hover:bg-[var(--color-accent)] transition-colors"
+            aria-label="Close"
+          >
+            <X size={16} />
           </button>
         </div>
-        <div className="p-4">{children}</div>
+        <div className="overflow-y-auto p-5 flex flex-col gap-4">{children}</div>
       </div>
     </div>,
     document.body

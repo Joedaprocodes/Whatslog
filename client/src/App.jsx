@@ -62,8 +62,11 @@ function AuthGate({ children }) {
 
   if (status === 'loading') {
     return (
-      <div className="flex items-center justify-center h-dvh bg-[var(--color-bg)]">
-        <div className="w-10 h-10 border-[3px] border-[var(--border-color)] border-t-[var(--color-accent)] rounded-full animate-spin" />
+      <div className="flex flex-col items-center justify-center gap-5 h-dvh bg-[var(--color-bg)]">
+        <div className="w-12 h-12 flex items-center justify-center bg-[var(--color-accent)] nb-border nb-shadow-md animate-spin">
+          <div className="w-4 h-4 bg-[var(--color-text)]" />
+        </div>
+        <span className="font-[family-name:var(--font-mono)] text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--color-text-muted)]">Waking up Whatslog...</span>
       </div>
     )
   }

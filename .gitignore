@@ -1,5 +1,6 @@
 node_modules/
 auth_state/
+server/pairing-backoff.json
 client/dist/
 .env
 *.local
