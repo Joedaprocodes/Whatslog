@@ -1,4 +1,4 @@
-services:
+﻿services:
   - type: web
     name: whatslog
     runtime: node
@@ -14,8 +14,6 @@ services:
       - key: APP_PASSWORD
         sync: false
       - key: GEMINI_API_KEY
-        sync: false
-      - key: PAIRING_TOKEN
         sync: false
       - key: PORT
         value: 10000

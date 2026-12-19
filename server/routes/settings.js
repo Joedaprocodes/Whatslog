@@ -32,11 +32,6 @@ router.get('/', async (req, res, next) => {
 
 router.post('/relink', async (req, res, next) => {
   try {
-    const authHeader = req.headers.authorization || ''
-    const token = authHeader.replace('Bearer ', '').trim()
-    if (!token || token !== process.env.PAIRING_TOKEN) {
-      return res.status(401).json({ error: 'Invalid pairing token' })
-    }
 
     // Clear auth state so a new QR is generated on restart
     const authStatePath = path.resolve(__dirname, '../../auth_state')

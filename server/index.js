@@ -60,7 +60,7 @@ async function main() {
   app.use('/api/reminders', authenticate, remindersRouter)
   app.use('/api/capture', authenticate, captureRouter)
   app.use('/api/pending-prompts', authenticate, pendingPromptsRouter)
-  app.use('/api/settings', settingsRouter)
+  app.use('/api/settings', authenticate, settingsRouter)
 
   // Serve compiled PWA in production
   if (isProd) {

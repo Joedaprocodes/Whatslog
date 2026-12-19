@@ -25,18 +25,15 @@ function Field({ label, value }) {
 export default function SettingsTab() {
   const { theme, setTheme, accent, setAccent } = useTheme()
   const toast = useToast()
-  const [relinkToken, setRelinkToken] = useState('')
   const [relinkLoading, setRelinkLoading] = useState(false)
 
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: getSettings, refetchInterval: 15_000 })
 
   async function handleRelink() {
-    if (!relinkToken) return toast('Enter your PAIRING_TOKEN first', 'error')
     setRelinkLoading(true)
     try {
-      await relink(relinkToken)
+      await relink()
       toast('Auth cleared — scan the new QR in the terminal', 'success')
-      setRelinkToken('')
     } catch (err) {
       toast(err.message, 'error')
     } finally {
@@ -141,23 +138,9 @@ export default function SettingsTab() {
       <Card className="p-4 flex flex-col gap-3">
         <h3 className="font-[family-name:var(--font-heading)] font-bold text-sm uppercase text-[var(--color-text)]">Relink WhatsApp</h3>
         <p className="font-[family-name:var(--font-body)] text-xs text-[var(--color-text-muted)]">
-          Clears the current session so a new QR appears in the terminal. Requires your <code className="font-[family-name:var(--font-mono)]">PAIRING_TOKEN</code>.
+          Clears the current WhatsApp session so a new pairing code is issued.
         </p>
-        <input
-          type="password"
-          value={relinkToken}
-          onChange={(e) => setRelinkToken(e.target.value)}
-          placeholder="PAIRING_TOKEN"
-          className={[
-            'w-full px-3 py-2',
-            'bg-[var(--color-surface)] text-[var(--color-text)]',
-            'border-[length:var(--border-width-default)] border-[color:var(--border-color)]',
-            'shadow-[var(--shadow-sm)]',
-            'font-[family-name:var(--font-mono)] text-sm',
-            'outline-none',
-          ].join(' ')}
-        />
-        <Button variant="danger" disabled={relinkLoading} onClick={handleRelink}>
+                <Button variant="danger" disabled={relinkLoading} onClick={handleRelink}>
           {relinkLoading ? 'Relinking…' : 'Relink'}
         </Button>
       </Card>
