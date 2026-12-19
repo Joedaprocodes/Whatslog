@@ -22,6 +22,7 @@ let reconnectTimer = null
 let ownerJid = null
 let botStatus = 'disconnected'
 let lastPairingCode = null
+let lastPairingCodeAt = 0
 
 export function getBotStatus() { return botStatus }
 export function getPairingCode() { return lastPairingCode }
@@ -62,7 +63,7 @@ async function connect() {
     connectTimeoutMs: 20_000,
   })
 
-  let pairingRequested = false
+  const codeStillFresh = () => Date.now() - lastPairingCodeAt < 90_000
 
   sock.ev.on('creds.update', saveCreds)
 
@@ -71,11 +72,11 @@ async function connect() {
     // reliable moment to ask WhatsApp for a pairing code.
     if (qr) {
       if (usePairingCode) {
-        if (!pairingRequested && !state.creds.registered) {
-          pairingRequested = true
+        if (!state.creds.registered && !codeStillFresh()) {
           try {
             const code = await sock.requestPairingCode(phoneNumber)
             lastPairingCode = code
+            lastPairingCodeAt = Date.now()
             console.log('')
             console.log('=================================')
             console.log(' WhatsApp Pairing Code: ' + code)
@@ -84,7 +85,6 @@ async function connect() {
             console.log('then tap "Link with phone number instead" and enter the code above.')
             console.log('')
           } catch (err) {
-            pairingRequested = false
             console.error('Pairing code request failed:', err.message)
           }
         }
