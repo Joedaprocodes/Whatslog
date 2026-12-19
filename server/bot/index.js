@@ -63,7 +63,7 @@ async function connect() {
     connectTimeoutMs: 20_000,
   })
 
-  const codeStillFresh = () => Date.now() - lastPairingCodeAt < 90_000
+  const codeStillFresh = () => Date.now() - lastPairingCodeAt < 150_000
 
   sock.ev.on('creds.update', saveCreds)
 
@@ -75,11 +75,16 @@ async function connect() {
         if (!state.creds.registered && !codeStillFresh()) {
           try {
             const code = await sock.requestPairingCode(phoneNumber)
+            const isReissue = lastPairingCode !== null
             lastPairingCode = code
             lastPairingCodeAt = Date.now()
             console.log('')
+            if (isReissue) {
+              console.log('*** OLD CODE EXPIRED — USE THIS NEW ONE INSTEAD ***')
+            }
             console.log('=================================')
             console.log(' WhatsApp Pairing Code: ' + code)
+            console.log(' (valid ~2 minutes — enter it on the phone now)')
             console.log('=================================')
             console.log('On your phone: WhatsApp > Settings > Linked Devices > Link a Device,')
             console.log('then tap "Link with phone number instead" and enter the code above.')
