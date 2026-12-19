@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@theme {
+  /* ── Neubrutalism Palette ── */
+  --color-offwhite:  #FFFDF5;
+  --color-yellow:    #FFD23F;
+  --color-coral:     #FF6B6B;
+  --color-sky:       #74B9FF;
+  --color-green:     #88D498;
+  --color-orange:    #FFA552;
+  --color-lavender:  #B8A9FA;
+  --color-black:     #000000;
+
+  --color-dark-bg:      #111111;
+  --color-dark-surface: #1e1e1e;
+
+  /* Accent (overridden by JS at runtime) */
+  --color-accent: #FFD23F;
+
+  /* ── Borders ── */
+  --border-width-thin:    2px;
+  --border-width-default: 3px;
+  --border-width-thick:   4px;
+
+  /* ── Shadows (zero blur, hard offset) ── */
+  --shadow-sm: 3px 3px 0px 0px var(--border-color);
+  --shadow-md: 5px 5px 0px 0px var(--border-color);
+  --shadow-lg: 8px 8px 0px 0px var(--border-color);
+  --shadow-xl: 12px 12px 0px 0px var(--border-color);
+
+  /* ── Radius ── */
+  --radius: 0px;
+
+  /* ── Typography ── */
+  --font-display: 'Syne', sans-serif;
+  --font-heading: 'Space Grotesk', sans-serif;
+  --font-body:    'Inter', sans-serif;
+  --font-mono:    'Space Mono', monospace;
+}
+
+/* ── Light mode (default) ── */
+:root {
+  --color-bg:      #FFFDF5;
+  --color-surface: #FFFFFF;
+  --color-text:    #000000;
+  --color-text-muted: #555555;
+  --border-color:  #000000;
+}
+
+/* ── Dark mode ── */
+[data-theme="dark"] {
+  --color-bg:      #111111;
+  --color-surface: #1e1e1e;
+  --color-text:    #FFFDF5;
+  --color-text-muted: #aaaaaa;
+  --border-color:  #FFFDF5;
+
+  --shadow-sm: 3px 3px 0px 0px #FFFDF5;
+  --shadow-md: 5px 5px 0px 0px #FFFDF5;
+  --shadow-lg: 8px 8px 0px 0px #FFFDF5;
+  --shadow-xl: 12px 12px 0px 0px #FFFDF5;
+}
+
+/* ── Global resets ── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-family: var(--font-body);
+  font-size: 16px;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+}
+
+body {
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+
+#root {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
