@@ -6,6 +6,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys'
 import { Boom } from '@hapi/boom'
 import P from 'pino'
+import fs from 'fs/promises'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
@@ -106,7 +107,14 @@ async function connect() {
         : 0
 
       if (statusCode === DisconnectReason.loggedOut) {
-        console.log('WhatsApp session logged out. Delete server/auth_state to pair again.')
+        console.log('WhatsApp session logged out — clearing stale credentials and retrying pairing in 3s...')
+        try {
+          await fs.rm(AUTH_DIR, { recursive: true, force: true })
+        } catch (e) {
+          console.error('Could not clear auth_state:', e.message)
+        }
+        if (reconnectTimer) clearTimeout(reconnectTimer)
+        reconnectTimer = setTimeout(connect, 3_000)
         return
       }
 

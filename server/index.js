@@ -39,8 +39,10 @@ async function main() {
   // 3. Start reminder worker
   startReminderWorker()
 
-  // 4. Start WhatsApp bot
-  await startBot()
+  // 4. Start WhatsApp bot (non-blocking — pairing/QR can take minutes)
+  startBot().catch((err) => {
+    console.error('Bot startup error:', err.message)
+  })
 
   // 5. Start Express HTTP server
   const app = express()
